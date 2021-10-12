@@ -1,5 +1,5 @@
 # Plugin examples
-## Bare minimum
+### Bare minimum
 This the minimum code to have loadable metamod plugin.
 ```cpp
 #include <IMetamod.hpp>
