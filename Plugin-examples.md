@@ -2,19 +2,22 @@
 ### Bare minimum
 This the minimum code to have loadable metamod plugin.
 ```cpp
-#include <IMetamod.hpp>
+#include <IAnubis.hpp>
+#include <ILogger.hpp>
+#include <game/ILibrary.hpp>
+#include <engine/ILibrary.hpp>
 
-class Plugin : public Metamod::IPlugin
+class Plugin : public Anubis::IPlugin
 {
 public:
-    std::uint32_t getInterfaceVersion() const
+    Anubis::InterfaceVersion getInterfaceVersion() const
     {
-        return Metamod::IMetamod::VERSION;
+        return Anubis::IAnubis::VERSION;
     }
     
     std::string_view getName() const
     {
-        return "Example";
+        return "Minimal plugin";
     }
     
     std::string_view getVersion() const
@@ -29,55 +32,69 @@ public:
     
     std::string_view getAuthor() const
     {
-        return "Author";
+        return "Anubis Dev Team";
     }
     
     std::string_view getUrl() const
     {
-        return "https://github.com/Amaroq7/metamod-cpp";
+        return "https://github.com/Amaroq7/Anubis";
     }
     
-    std::string_view getLogTag() const
+    Type getType() const
     {
-        return "EXAMPLE";
+        return Type::Extension;
     }
 };
-Plugin plugin;
 
-Metamod::IMetamod *gApi;
-Metamod::Game::ILibrary *gGameLib;
-Metamod::Engine::ILibrary *gEngineLib;
+nstd::observer_ptr<Anubis::IAnubis> gApi;
+nstd::observer_ptr<Anubis::Game::ILibrary> gGame;
+nstd::observer_ptr<Anubis::Engine::ILibrary> gEng;
+std::unique_ptr<Anubis::ILogger> gLogger;
 
-C_DLLEXPORT Metamod::IPlugin *MetaQuery()
+/* The following functions are exported from the plugin */
+namespace Anubis
 {
-    return &plugin; // Return plugin's information to Metamod for checking api compatibility and registering it
-}
+    nstd::observer_ptr<IPlugin> Query()
+    {
+        static auto pluginInfo = std::make_unique<Plugin>();
+        return pluginInfo;
+    }
 
-C_DLLEXPORT bool MetaInit(Metamod::IMetamod *api)
-{
-    gApi = api; // Get Metamod funcs
-    gGameLib = api->getGame(); // Get game library funcs
-    gEngineLib = api->getEngine(); // Get engine funcs
-
-    return true; // Return true to load the plugin
+    bool Init(nstd::observer_ptr<IAnubis> api)
+    {
+        gApi = api;
+        gGame = gApi->getGame(Game::ILibrary::VERSION);
+        gEng = gApi->getEngine(Engine::ILibrary::VERSION);
+        
+        gLogger = gApi->getLogger(ILogger::VERSION);
+        gLogger->setLogTag("TEST");
+        gLogger->setLogLevel(LogLevel::Debug);
+        
+        return true;
+    }
+    
+    void Shutdown()
+    { 
+        gLogger.reset();
+    }
 }
 ```
 
 ### ClientCmd hook
 This example shows how to hook ClientCmd func. It prints info about the 1st argument of the say command.
 ```cpp
-#include <IMetamod.hpp>
+#include <IAnubis.hpp>
 #include <game/ILibrary.hpp>
 #include <game/IHooks.hpp>
 #include <engine/ILibrary.hpp>
 #include <engine/IEdict.hpp>
 
-class Plugin : public Metamod::IPlugin
+class Plugin : public Anubis::IPlugin
 {
 public:
-    std::uint32_t getInterfaceVersion() const
+    Anubis::InterfaceVersion getInterfaceVersion() const
     {
-        return Metamod::IMetamod::VERSION;
+        return Anubis::IAnubis::VERSION;
     }
     
     std::string_view getName() const
@@ -105,20 +122,19 @@ public:
         return "URL";
     }
     
-    std::string_view getLogTag() const
+    Type getType() const
     {
-        return "EXAMPLE";
+        return Type::Extension;
     }
 };
-Plugin plugin;
+nstd::observer_ptr<Anubis::IAnubis> gApi;
+nstd::observer_ptr<Anubis::Game::ILibrary> gGame;
+nstd::observer_ptr<Anubis::Engine::ILibrary> gEng;
+std::unique_ptr<Anubis::ILogger> gLogger;
 
-Metamod::IMetamod *gMetaApi;
-Metamod::Game::ILibrary *gGameLib;
-Metamod::Engine::ILibrary *gEngineLib;
+nstd::observer_ptr<Anubis::IHookInfo> gOnClientCmdHook;
 
-Metamod::IHookInfo *gOnClientCmdHook;
-
-void OnClientCmd(Metamod::Game::IClientCmdHook *hook, Metamod::Engine::IEdict *e)
+void OnClientCmd(nstd::observer_ptr<Anubis::Game::IClientCmdHook> hook, nstd::observer_ptr<Anubis::Engine::IEdict> e)
 {
     // pre stuff
     // ...
@@ -132,32 +148,41 @@ void OnClientCmd(Metamod::Game::IClientCmdHook *hook, Metamod::Engine::IEdict *e
     hook->callNext(e);
     
     // post stuff
-    if (gEngineLib->cmdArgv(0, Metamod::FuncCallType::Direct) == "say")
+    if (gEng->cmdArgv(0, Anubis::FuncCallType::Direct) == "say")
     {
         using namespace std::string_literals;
-        gMetaApi->logMsg(&plugin, Metamod::LogLevel::Info, Metamod::LogDest::Console, "Client "s + std::to_string(e->getIndex()));
-        gMetaApi->logMsg(&plugin, Metamod::LogLevel::Info, Metamod::LogDest::Console, "say: "s + gEngineLib->cmdArgv(1, Metamod::FuncCallType::Direct).data());
+        gLogger->logMsg(Anubis::LogDest::Console, Anubis::LogLevel::Info, "Client "s + std::to_string(e->getIndex()));
+        gLogger->logMsg(Anubis::LogDest::Console, Anubis::LogLevel::Info, "say: "s + gEng->cmdArgv(1, Anubis::FuncCallType::Direct).data());
     }
 }
 
-C_DLLEXPORT Metamod::IPlugin *MetaQuery()
+/* The following functions are exported from the plugin */
+namespace Anubis
 {
-    return &plugin;
-}
+    nstd::observer_ptr<IPlugin> Query()
+    {
+        static auto pluginInfo = std::make_unique<Plugin>();
+        return pluginInfo;
+    }
 
-C_DLLEXPORT bool MetaInit(Metamod::IMetamod *api)
-{
-    gMetaApi = api;
-    gGameLib = api->getGame();
-    gEngineLib = api->getEngine();
+    bool Init(nstd::observer_ptr<IAnubis> api)
+    {
+        gApi = api;
+        gGame = gApi->getGame(Game::ILibrary::VERSION);
+        gEng = gApi->getEngine(Engine::ILibrary::VERSION);
+        
+        gLogger = gApi->getLogger(ILogger::VERSION);
+        gLogger->setLogTag("TEST");
+        gLogger->setLogLevel(LogLevel::Debug);
     
-    gOnClientCmdHook = gGameLib->getHooks()->clientCmd()->registerHook(OnClientCmd);
-    return true;
-}
+        gOnClientCmdHook = gGame->getHooks()->clientCmd()->registerHook(OnClientCmd, HookPriority::Default);
+        return true;
+    }
 
-C_DLLEXPORT void MetaShutdown()
-{
-    gGameLib->getHooks()->clientCmd()->unregisterHook(gOnClientCmdHook);
+    void Shutdown()
+    {
+        gGame->getHooks()->clientCmd()->unregisterHook(gOnClientCmdHook);
+    }
 }
 ```
 
@@ -166,24 +191,23 @@ This example demonstrates how to hook virutal func of CBasePlayer class.
 It also shows how to disable/enable hook using say command.
 
 ```cpp
-#include <IMetamod.hpp>
+#include <IAnubis.hpp>
 
 #include <game/IEntitiesHooks.hpp>
 #include <game/ILibrary.hpp>
 #include <game/IHooks.hpp>
 #include <game/IBasePlayer.hpp>
 
-#include <engine/IEntVars.hpp>
 #include <engine/ITraceResult.hpp>
 #include <engine/IEdict.hpp>
 #include <engine/ILibrary.hpp>
 
-class Plugin : public Metamod::IPlugin
+class Plugin : public Anubis::IPlugin
 {
 public:
-    std::uint32_t getInterfaceVersion() const
+    Anubis::InterfaceVersion getInterfaceVersion() const
     {
-        return Metamod::IMetamod::VERSION;
+        return Anubis::IAnubis::VERSION;
     }
     
     std::string_view getName() const
@@ -211,50 +235,50 @@ public:
         return "URL";
     }
     
-    std::string_view getLogTag() const
+    Type getType() const
     {
-        return "EXAMPLE";
+        return Type::Extension;
     }
 };
-Plugin plugin;
 
-Metamod::IMetamod *gMetaApi;
-Metamod::Game::ILibrary *gGameLib;
-Metamod::Engine::ILibrary *gEngineLib;
+nstd::observer_ptr<Anubis::IAnubis> gApi;
+nstd::observer_ptr<Anubis::Game::ILibrary> gGame;
+nstd::observer_ptr<Anubis::Engine::ILibrary> gEng;
+std::unique_ptr<Anubis::ILogger> gLogger;
 
-Metamod::IHookInfo *gOnClientCmdHook;
-Metamod::IHookInfo *gCBasePlayerTakeDamageHook;
+nstd::observer_ptr<Anubis::IHookInfo> gOnClientCmdHook;
+nstd::observer_ptr<Anubis::IHookInfo> gCBasePlayerTakeDamageHook;
 
-bool OnCBasePlayerTakeDamage(Metamod::Game::IBasePlayerTakeDamageHook *hook,
-                             Metamod::Game::IBasePlayer *plr,
-                             Metamod::Engine::IEntVars *pevInflictor,
-                             Metamod::Engine::IEntVars *pevAttacker,
-                             float dmg, std::int32_t bits)
+bool OnCBasePlayerTakeDamage(nstd::observer_ptr<Anubis::Game::IBasePlayerTakeDamageHook> hook,
+                             nstd::observer_ptr<Anubis::Game::IBasePlayer> plr,
+                             nstd::observer_ptr<Anubis::Game::IBaseEntity> pevInflictor,
+                             nstd::observer_ptr<Anubis::Game::IBaseEntity> pevAttacker,
+                             float &dmg, Anubis::Game::DmgType bits)
 {
     bool result = hook->callNext(plr, pevInflictor, pevAttacker, dmg, bits);
 
     using namespace std::string_literals;
-    gMetaApi->logMsg(&plugin, Metamod::LogLevel::Info, Metamod::LogDest::Console, "this: "s + std::to_string(plr->edict()->getIndex()));
-    gMetaApi->logMsg(&plugin, Metamod::LogLevel::Info, Metamod::LogDest::Console, "pevInflictor: "s + std::to_string(pevInflictor->getIndex()));
-    gMetaApi->logMsg(&plugin, Metamod::LogLevel::Info, Metamod::LogDest::Console, "pevAttacker: "s + std::to_string(pevAttacker->getIndex()));
-    gMetaApi->logMsg(&plugin, Metamod::LogLevel::Info, Metamod::LogDest::Console, "dmg: "s + std::to_string(dmg));
-    gMetaApi->logMsg(&plugin, Metamod::LogLevel::Info, Metamod::LogDest::Console, "bits: "s + std::to_string(bits));
+    gLogger->logMsg(Anubis::LogDest::Console, Anubis::LogLevel::Info, "this: "s + std::to_string(plr->edict()->getIndex()));
+    gLogger->logMsg(Anubis::LogDest::Console, Anubis::LogLevel::Info, "pevInflictor: "s + std::to_string(pevInflictor->getIndex()));
+    gLogger->logMsg(Anubis::LogDest::Console, Anubis::LogLevel::Info, "pevAttacker: "s + std::to_string(pevAttacker->getIndex()));
+    gLogger->logMsg(Anubis::LogDest::Console, Anubis::LogLevel::Info, "dmg: "s + std::to_string(dmg));
+    gLogger->logMsg(Anubis::LogDest::Console, Anubis::LogLevel::Info, "bits: "s + std::to_string(bits));
     
     return result;
 }
 
-void OnClientCmd(Metamod::Game::IClientCmdHook *hook, Metamod::Engine::IEdict *e)
+void OnClientCmd(nstd::observer_ptr<Anubis::Game::IClientCmdHook> hook, nstd::observer_ptr<Anubis::Engine::IEdict> e)
 {
-    if (gEngineLib->cmdArgv(0, Metamod::FuncCallType::Direct) == "say")
+    if (gEng->cmdArgv(0, Anubis::FuncCallType::Direct) == "say")
     {
-        if (gEngineLib->cmdArgv(1, Metamod::FuncCallType::Direct) == "/on")
+        if (gEng->cmdArgv(1, Anubis::FuncCallType::Direct) == "/on")
         {
-            gCBasePlayerTakeDamageHook->setState(Metamod::IHookInfo::State::Enabled);
+            gCBasePlayerTakeDamageHook->setState(Anubis::IHookInfo::State::Enabled);
             return;
         }
-        else if (gEngineLib->cmdArgv(1, Metamod::FuncCallType::Direct) == "/off")
+        else if (gEng->cmdArgv(1, Anubis::FuncCallType::Direct) == "/off")
         {
-            gCBasePlayerTakeDamageHook->setState(Metamod::IHookInfo::State::Disabled);
+            gCBasePlayerTakeDamageHook->setState(Anubis::IHookInfo::State::Disabled);
             return;
         }
     }
@@ -262,42 +286,50 @@ void OnClientCmd(Metamod::Game::IClientCmdHook *hook, Metamod::Engine::IEdict *e
     hook->callNext(e);
 }
 
-C_DLLEXPORT Metamod::IPlugin *MetaQuery()
-{
-    return &plugin;
-}
-
-std::int32_t onSpawn(Metamod::Game::ISpawnHook *hook, Metamod::Engine::IEdict *ed)
+std::int32_t onSpawn(nstd::observer_ptr<Anubis::Game::IBasePlayerSpawnHook> hook, nstd::observer_ptr<Anubis::Engine::IEdict> e)
 {
     static bool init = false;
     
     if (init)
         return hook->callNext(ed);
         
-    gCBasePlayerTakeDamageHook = gGameLib->getCBasePlayerHooks()->takeDamage()->registerHook(OnCBasePlayerTakeDamage);
+    gCBasePlayerTakeDamageHook = gGame->getCBasePlayerHooks()->takeDamage()->registerHook(OnCBasePlayerTakeDamage);
     init = true;
     
     return hook->callNext(ed);
 }
 
-C_DLLEXPORT bool MetaInit(Metamod::IMetamod *api)
+namespace Anubis
 {
-    gMetaApi = api;
-    gGameLib = api->getGame();
-    gEngineLib = api->getEngine();
+    nstd::observer_ptr<IPlugin> Query()
+    {
+        static auto pluginInfo = std::make_unique<Plugin>();
+        return pluginInfo;
+    }
+
+    bool Init(nstd::observer_ptr<IAnubis> api)
+    {
+        gApi = api;
+        gGame = gApi->getGame(Game::ILibrary::VERSION);
+        gEng = gApi->getEngine(Engine::ILibrary::VERSION);
+        
+        gLogger = gApi->getLogger(ILogger::VERSION);
+        gLogger->setLogTag("TEST");
+        gLogger->setLogLevel(LogLevel::Debug);
     
-    gOnClientCmdHook = gGameLib->getHooks()->clientCmd()->registerHook(OnClientCmd);
+        gOnClientCmdHook = gGame->getHooks()->clientCmd()->registerHook(OnClientCmd, HookPriority::Default);
+        return true;
+    }
 
-    // Virtual func hooking is not available until first spawn call
-    // In the future there's plan to add seperate function like MetaInstallVHooks()
-    gGameLib->getHooks()->spawn()->registerHook(onSpawn);
+    void InstallVHooks()
+    {
+        gGame->getCBasePlayerHooks()->spawn()->registerHook(onSpawn, HookPriority::Default);
+    }
 
-    return true;
-}
-
-C_DLLEXPORT void MetaShutdown()
-{
-    gGameLib->getHooks()->clientCmd()->unregisterHook(gOnClientCmdHook);
-    gGameLib->getCBasePlayerHooks()->takeDamage()->unregisterHook(gCBasePlayerTakeDamageHook);
+    void Shutdown()
+    {
+        gGame->getHooks()->clientCmd()->unregisterHook(gOnClientCmdHook);
+        gGame->getCBasePlayerHooks()->takeDamage()->unregisterHook(gCBasePlayerTakeDamageHook);
+    }
 }
 ```
