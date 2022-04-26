@@ -3,7 +3,7 @@ Anubis is a plugin/DLL manager that sits between the Half-Life Engine and an HL 
 plugins to add functionality to the HL server or game mod. Its goal is to provide modern C++ API to interact with the engine as
 well as the game library.
 
-## Differences between Metamod
+## Differences between Anubis and Metamod
 - Wraps (Re)HLDS structs around C++ classes, conversion to C types happens under the hood
     - ```edict_t``` -> ```IEdict```
     - ```cvar_t``` -> ```ICvar```
