@@ -293,7 +293,7 @@ std::int32_t onSpawn(nstd::observer_ptr<Anubis::Game::IBasePlayerSpawnHook> hook
     if (init)
         return hook->callNext(ed);
         
-    gCBasePlayerTakeDamageHook = gGame->getCBasePlayerHooks()->takeDamage()->registerHook(OnCBasePlayerTakeDamage);
+    gCBasePlayerTakeDamageHook = gGame->getCBasePlayerHooks()->takeDamage()->registerHook(OnCBasePlayerTakeDamage, Anubis::HookPriority::Default);
     init = true;
     
     return hook->callNext(ed);
